@@ -159,3 +159,62 @@ export function formatSigned(ms: number): string {
   if (min === 0) return text
   return (ms > 0 ? '+' : '−') + text
 }
+
+// ---------- Kalender für Wochen- und Monatsansicht ----------
+
+/** Kalenderwoche nach ISO 8601 (die Woche mit dem ersten Donnerstag des Jahres ist KW 1) */
+export function isoWeek(day: string): number {
+  const thursday = parseDay(addDays(mondayOf(day), 3))
+  const jan1 = new Date(thursday.getFullYear(), 0, 1, 12)
+  const dayOfYear = Math.round((thursday.getTime() - jan1.getTime()) / 86400000)
+  return Math.floor(dayOfYear / 7) + 1
+}
+
+/** Monat eines Tages als "JJJJ-MM" */
+export function monthOf(day: string): string {
+  return day.slice(0, 7)
+}
+
+export function addMonths(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number)
+  const d = new Date(y, m - 1 + n, 1, 12)
+  return dayKey(d).slice(0, 7)
+}
+
+/** Alle Wochen eines Monats. Eine Woche gehört zu dem Monat, in dem ihr Montag liegt. */
+export function mondaysInMonth(month: string): string[] {
+  const result: string[] = []
+  let m = mondayOf(`${month}-01`)
+  if (monthOf(m) !== month) m = addDays(m, 7)
+  for (; monthOf(m) === month; m = addDays(m, 7)) result.push(m)
+  return result
+}
+
+export type WeekState = 'before' | 'done' | 'running' | 'future'
+
+/**
+ * Stand einer Woche: vor dem Startdatum, abgeschlossen, laufend oder zukünftig.
+ * Nur abgeschlossene Wochen zählen zum Gesamtsaldo.
+ */
+export function weekState(monday: string, today: string, startDay: string): WeekState {
+  if (monday > today) return 'future'
+  if (addDays(monday, 6) >= today) return 'running'
+  if (monday < mondayOf(startDay)) return 'before'
+  return 'done'
+}
+
+/** Farbe eines Tages (Regel 11): über Richtwert grün, darunter rot, genau weiß, sonst neutral */
+export function dayTone(d: DaySummary, dailyMs: number): 'pos' | 'neg' | 'even' | 'neutral' {
+  if (d.absence || d.creditedMs <= 0) return 'neutral'
+  if (d.creditedMs > dailyMs) return 'pos'
+  if (d.creditedMs < dailyMs) return 'neg'
+  return 'even'
+}
+
+/** Farbe einer Woche (Regel 12): Plus grün, Minus rot, genau Soll weiß, nicht abgeschlossen neutral */
+export function weekTone(w: WeekSummary, state: WeekState): 'pos' | 'neg' | 'even' | 'neutral' {
+  if (state !== 'done') return 'neutral'
+  if (w.balanceMs > 0) return 'pos'
+  if (w.balanceMs < 0) return 'neg'
+  return 'even'
+}
