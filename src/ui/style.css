@@ -227,3 +227,253 @@ body {
   color: var(--muted);
   font-size: 15px;
 }
+
+/* ---------- Phase 3: Bearbeiten ---------- */
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.link {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.chev {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.navbtn {
+  background: none;
+  border: 0;
+  padding: 8px 12px 8px 0;
+  font-size: 17px;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.daynav {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.daynav > button {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  border: 0;
+  background: var(--line);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.daytitle {
+  position: relative;
+  flex: 1;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+  padding: 10px 4px;
+}
+
+/* Das Datumsfeld liegt unsichtbar über dem Titel: Antippen öffnet den Kalender */
+.daytitle input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.stats.three {
+  grid-template-columns: 1fr 1fr 1fr;
+  margin-top: 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.stats.three > div:nth-child(2) {
+  text-align: center;
+}
+
+.stats.three > div:nth-child(3) {
+  text-align: right;
+}
+
+.mid {
+  margin-top: 6px;
+  font-size: 24px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.row.edit {
+  gap: 8px;
+  justify-content: flex-start;
+}
+
+input[type='time'],
+input[type='datetime-local'] {
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--line);
+  color: var(--fg);
+  border: 0;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  min-height: 40px;
+  color-scheme: dark;
+}
+
+.dash,
+.running {
+  color: var(--muted);
+}
+
+.row.edit .dur {
+  margin-left: auto;
+  text-align: right;
+  font-size: 15px;
+}
+
+.plus {
+  font-size: 12px;
+}
+
+.del {
+  width: 40px;
+  height: 40px;
+  margin-right: -8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.warn {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--red);
+}
+
+.segment {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 2px;
+  border-radius: 12px;
+  background: var(--line);
+}
+
+.segment button {
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.segment button.on {
+  background: var(--fg);
+  color: #000;
+  font-weight: 600;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.7);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.sheet {
+  width: 100%;
+  max-width: 520px;
+  background: #0e0e10;
+  border-top: 1px solid var(--line);
+  border-radius: 24px 24px 0 0;
+  padding: 28px 24px calc(env(safe-area-inset-bottom) + 20px);
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.sheet p {
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.sheet input {
+  margin-top: 20px;
+  width: 100%;
+  min-height: 52px;
+  font-size: 19px;
+  text-align: center;
+}
+
+.sheet .note {
+  font-size: 14px;
+}
+
+.sheet .note.bad {
+  color: var(--red);
+}
+
+.sheet .action {
+  margin: 20px 0 4px;
+  height: 60px;
+}
+
+.action:disabled {
+  opacity: 0.3;
+}
+
+.plain {
+  height: 48px;
+  border: 0;
+  background: none;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.plain.danger {
+  color: var(--red);
+}

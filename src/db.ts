@@ -79,3 +79,24 @@ export async function ensureStartDay(): Promise<void> {
     }
   })
 }
+
+/** Block von Hand hinzufügen */
+export async function addBlock(day: string, start: number, end: number): Promise<void> {
+  await db.blocks.add({ day, start, end })
+}
+
+export async function updateBlock(id: number, patch: { start?: number; end?: number }): Promise<void> {
+  await db.blocks.update(id, patch)
+}
+
+export async function deleteBlock(id: number): Promise<void> {
+  await db.blocks.delete(id)
+}
+
+/** Tag als Urlaub, Krank oder Feiertag markieren (null = keine Abwesenheit) */
+export async function setAbsence(day: string, absence: DayInfo['absence']): Promise<void> {
+  await db.transaction('rw', db.days, async () => {
+    const cur = await db.days.get(day)
+    await db.days.put({ day, pause: cur?.pause ?? false, absence })
+  })
+}
