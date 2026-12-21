@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { dayKey, type Block } from './logic/time'
+import { createBackup, type Backup } from './logic/backup'
 import { DEFAULTS, mondayOf, type DayInfo, type Settings } from './logic/rules'
 
 export interface Setting {
@@ -99,4 +100,37 @@ export async function setAbsence(day: string, absence: DayInfo['absence']): Prom
     const cur = await db.days.get(day)
     await db.days.put({ day, pause: cur?.pause ?? false, absence })
   })
+}
+
+export async function setSetting(key: keyof Settings, value: number | string): Promise<void> {
+  await db.settings.put({ key, value })
+}
+
+/** Alle Daten als Backup */
+export async function exportBackup(): Promise<Backup> {
+  const [blocks, days, settings] = await Promise.all([
+    db.blocks.toArray(),
+    db.days.toArray(),
+    db.settings.toArray(),
+  ])
+  return createBackup(blocks, days, settings, Date.now())
+}
+
+/** Ersetzt alle Daten durch den Inhalt eines (bereits geprüften) Backups */
+export async function importBackup(backup: Backup): Promise<void> {
+  await db.transaction('rw', db.blocks, db.days, db.settings, async () => {
+    await Promise.all([db.blocks.clear(), db.days.clear(), db.settings.clear()])
+    await db.blocks.bulkAdd(backup.blocks)
+    await db.days.bulkAdd(backup.days)
+    await db.settings.bulkAdd(backup.settings)
+  })
+}
+
+/** Hat der Browser zugesichert, die Daten nicht von sich aus zu löschen? */
+export async function isStoragePersistent(): Promise<boolean | null> {
+  try {
+    return navigator.storage?.persisted ? await navigator.storage.persisted() : null
+  } catch {
+    return null
+  }
 }

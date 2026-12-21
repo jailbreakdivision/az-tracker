@@ -6,17 +6,19 @@ import { dayKey } from '../logic/time'
 import { DayEditor } from './DayEditor'
 import { Home } from './Home'
 import { MonthView } from './MonthView'
+import { SettingsView } from './SettingsView'
 import { StopPrompt } from './StopPrompt'
 import { useData } from './useData'
 import { useNow } from './useNow'
 import { WeekView } from './WeekView'
 
-type Tab = 'home' | 'week' | 'month'
+type Tab = 'home' | 'week' | 'month' | 'settings'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'home', label: 'Heute' },
   { id: 'week', label: 'Woche' },
   { id: 'month', label: 'Monat' },
+  { id: 'settings', label: 'Einstellungen' },
 ]
 
 export function App() {
@@ -83,6 +85,8 @@ export function App() {
         }}
       />
     )
+  } else if (tab === 'settings') {
+    screen = <SettingsView settings={settings} now={now} />
   } else {
     screen = <Home data={data} settings={settings} now={now} onEditDay={setEditDay} />
   }

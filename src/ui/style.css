@@ -488,8 +488,8 @@ input[type='datetime-local'] {
   z-index: 5;
   display: flex;
   justify-content: center;
-  gap: 4px;
-  padding: 8px 24px calc(env(safe-area-inset-bottom) + 8px);
+  gap: 2px;
+  padding: 8px 12px calc(env(safe-area-inset-bottom) + 8px);
   background: rgba(0, 0, 0, 0.85);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
@@ -504,7 +504,9 @@ input[type='datetime-local'] {
   border-radius: 22px;
   background: none;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 14px;
+  padding: 0 4px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -606,4 +608,75 @@ input[type='datetime-local'] {
   display: block;
   margin-top: 2px;
   font-size: 13px;
+}
+
+/* ---------- Phase 5: Einstellungen ---------- */
+
+.title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.field {
+  gap: 12px;
+}
+
+.field .text {
+  flex: 1;
+}
+
+.field small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.field input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 104px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--line);
+  color: var(--fg);
+  font: inherit;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color-scheme: dark;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.field input[type='date'] {
+  width: 150px;
+}
+
+.field input.bad {
+  box-shadow: inset 0 0 0 1.5px var(--red);
+}
+
+.row.field {
+  padding: 8px 0;
+}
+
+.msg {
+  margin: 12px 0 0;
+  font-size: 15px;
+  color: var(--green);
+}
+
+.msg.bad {
+  color: var(--red);
+}
+
+.build {
+  margin-top: 40px;
+  font-size: 12px;
+  color: #48484a;
+  text-align: center;
 }
