@@ -36,6 +36,7 @@ export function StopPrompt({ block, now, suggestedMs, onKeepRunning }: Props) {
           Wann hast du aufgehört?
         </p>
         <input
+          className="wide"
           type="datetime-local"
           aria-label="Endzeit"
           value={value}
@@ -43,7 +44,7 @@ export function StopPrompt({ block, now, suggestedMs, onKeepRunning }: Props) {
           max={toLocalInput(now)}
           onChange={(e) => setValue(e.target.value)}
         />
-        <p className={valid ? 'note' : 'note bad'}>
+        <p className={valid ? 'info' : 'info bad'}>
           {valid
             ? `Dauer: ${formatHM(end - block.start)}`
             : 'Die Endzeit muss nach dem Start und darf nicht in der Zukunft liegen.'}

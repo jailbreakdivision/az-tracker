@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { AbsenceSheet } from './AbsenceSheet'
+import { Icon } from './parts'
 import { toSettings } from '../db'
 import { needsStopPrompt } from '../logic/edit'
 import { mondayOf, monthOf } from '../logic/rules'
@@ -14,12 +16,12 @@ import { WeekView } from './WeekView'
 
 type Tab = 'home' | 'week' | 'month' | 'settings'
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'home', label: 'Heute' },
-  { id: 'week', label: 'Woche' },
-  { id: 'month', label: 'Monat' },
-  { id: 'settings', label: 'Einstellungen' },
-]
+const TABS = [
+  { id: 'home', label: 'Heute', icon: Icon.clock },
+  { id: 'week', label: 'Woche', icon: Icon.week },
+  { id: 'month', label: 'Monat', icon: Icon.month },
+  { id: 'settings', label: 'Einstellungen', icon: Icon.settings },
+] as const
 
 export function App() {
   const now = useNow()
@@ -28,6 +30,8 @@ export function App() {
   const [week, setWeek] = useState<string | null>(null) // null = aktuelle Woche
   const [month, setMonth] = useState<string | null>(null) // null = aktueller Monat
   const [editDay, setEditDay] = useState<string | null>(null)
+  // Fenster "Abwesenheit eintragen", vorbelegt mit diesem Tag
+  const [absenceFrom, setAbsenceFrom] = useState<string | null>(null)
   // Nachfrage für diesen Block wurde mit "läuft noch" beantwortet
   const [keepRunningId, setKeepRunningId] = useState<number | null>(null)
 
@@ -44,7 +48,6 @@ export function App() {
     if (next === 'month' && tab === 'month' && !editDay) setMonth(null)
     setEditDay(null)
     setTab(next)
-    window.scrollTo(0, 0)
   }
 
   let screen
@@ -57,6 +60,7 @@ export function App() {
         day={editDay}
         onChangeDay={setEditDay}
         onBack={() => setEditDay(null)}
+        onAddAbsence={() => setAbsenceFrom(editDay)}
       />
     )
   } else if (tab === 'week') {
@@ -81,8 +85,8 @@ export function App() {
         onOpenWeek={(monday) => {
           setWeek(monday)
           setTab('week')
-          window.scrollTo(0, 0)
         }}
+        onAddAbsence={() => setAbsenceFrom(today)}
       />
     )
   } else if (tab === 'settings') {
@@ -93,7 +97,10 @@ export function App() {
 
   return (
     <>
-      {screen}
+      {/* Der Schlüssel sorgt dafür, dass jede Seite oben beginnt */}
+      <div className="scroll" key={editDay ? 'day' : tab}>
+        {screen}
+      </div>
       <nav className="tabs">
         {TABS.map((t) => (
           <button
@@ -102,10 +109,12 @@ export function App() {
             aria-current={tab === t.id ? 'page' : undefined}
             onClick={() => selectTab(t.id)}
           >
+            {t.icon}
             {t.label}
           </button>
         ))}
       </nav>
+      {absenceFrom && <AbsenceSheet startDay={absenceFrom} onClose={() => setAbsenceFrom(null)} />}
       {askStop && running && (
         <StopPrompt
           block={running}

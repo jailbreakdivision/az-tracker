@@ -3,6 +3,7 @@ import { exportBackup, importBackup, isStoragePersistent, requestPersistentStora
 import { backupFileName, parseBackup, parseDuration } from '../logic/backup'
 import { formatSigned, MIN, type Settings } from '../logic/rules'
 import { dayKey, formatHM } from '../logic/time'
+import { Header, LinkRow } from './parts'
 
 declare const __BUILD__: string
 
@@ -25,8 +26,8 @@ function Field(props: {
   const bad = props.parse(text) === null
 
   return (
-    <label className="row field">
-      <span className="text">
+    <label className="row">
+      <span>
         {props.label}
         {props.hint && <small>{props.hint}</small>}
       </span>
@@ -46,6 +47,8 @@ function Field(props: {
           const v = props.parse(text)
           if (v === null) setText(props.value)
           else props.onSave(v)
+          // Nach dem Schließen der Tastatur die Seite wieder gerade rücken
+          window.scrollTo(0, 0)
         }}
         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
       />
@@ -113,9 +116,9 @@ export function SettingsView({ settings, now }: Props) {
 
   return (
     <main className="screen">
-      <h1 className="title">Einstellungen</h1>
+      <Header title="Einstellungen" />
 
-      <section className="blocks">
+      <section className="section first">
         <div className="label">Arbeitszeit</div>
         <Field
           label="Wochenstunden"
@@ -137,10 +140,10 @@ export function SettingsView({ settings, now }: Props) {
         />
       </section>
 
-      <section className="blocks">
+      <section className="section">
         <div className="label">Gesamtsaldo</div>
-        <label className="row field">
-          <span className="text">
+        <label className="row">
+          <span>
             Startdatum
             <small>Ab dieser Woche wird gezählt</small>
           </span>
@@ -159,16 +162,10 @@ export function SettingsView({ settings, now }: Props) {
         />
       </section>
 
-      <section className="blocks">
+      <section className="section">
         <div className="label">Backup</div>
-        <button className="row link" onClick={doExport}>
-          <span>Backup exportieren</span>
-          <span className="chev">›</span>
-        </button>
-        <button className="row link" onClick={() => fileInput.current?.click()}>
-          <span>Backup importieren</span>
-          <span className="chev">›</span>
-        </button>
+        <LinkRow label="Backup exportieren" onClick={doExport} />
+        <LinkRow label="Backup importieren" onClick={() => fileInput.current?.click()} />
         <input
           ref={fileInput}
           type="file"
@@ -176,13 +173,13 @@ export function SettingsView({ settings, now }: Props) {
           hidden
           onChange={(e) => doImport(e.target.files?.[0])}
         />
-        {message && <p className={message.bad ? 'msg bad' : 'msg'}>{message.text}</p>}
         <div className="row">
           <span>Dauerhafter Speicher</span>
-          <span className="dur">
+          <span className="side">
             {persistent === null ? 'unbekannt' : persistent ? 'zugesichert' : 'nicht zugesichert'}
           </span>
         </div>
+        <p className={message?.bad ? 'info bad' : 'info good'}>{message?.text ?? ''}</p>
       </section>
 
       <p className="build">Version vom {buildFormat.format(new Date(__BUILD__))}</p>

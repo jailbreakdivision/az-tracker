@@ -134,3 +134,11 @@ export async function isStoragePersistent(): Promise<boolean | null> {
     return null
   }
 }
+
+/** Mehrere Tage auf einmal als Abwesenheit markieren (oder mit null die Markierung entfernen) */
+export async function setAbsenceRange(days: string[], absence: DayInfo['absence']): Promise<void> {
+  await db.transaction('rw', db.days, async () => {
+    const existing = await db.days.bulkGet(days)
+    await db.days.bulkPut(days.map((day, i) => ({ day, pause: existing[i]?.pause ?? false, absence })))
+  })
+}

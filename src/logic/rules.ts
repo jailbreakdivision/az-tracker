@@ -218,3 +218,17 @@ export function weekTone(w: WeekSummary, state: WeekState): 'pos' | 'neg' | 'eve
   if (w.balanceMs < 0) return 'neg'
   return 'even'
 }
+
+/**
+ * Alle Tage eines Zeitraums (beide Enden eingeschlossen).
+ * Auf Wunsch ohne Samstage und Sonntage. Leer, wenn das Ende vor dem Anfang liegt.
+ */
+export function rangeDays(from: string, to: string, skipWeekend: boolean): string[] {
+  const result: string[] = []
+  for (let d = from, i = 0; d <= to && i < 3660; d = addDays(d, 1), i++) {
+    const weekday = parseDay(d).getDay()
+    if (skipWeekend && (weekday === 0 || weekday === 6)) continue
+    result.push(d)
+  }
+  return result
+}

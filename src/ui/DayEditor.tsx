@@ -3,9 +3,10 @@ import { endsNextDay, hasOverlap, resolveEnd, timeOnDay } from '../logic/edit'
 import { addDays, createCalculator, formatSigned, MIN, type DayInfo, type Settings } from '../logic/rules'
 import { blockMs, dayKey, formatClock, formatHM, type Block } from '../logic/time'
 import { tone } from './Home'
+import { Header, Icon, IconButton, LinkRow, Stats, SwitchRow } from './parts'
 import type { Data } from './useData'
 
-const titleFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+const titleFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
 
 const ABSENCES: { value: DayInfo['absence']; label: string }[] = [
   { value: null, label: 'Keine' },
@@ -21,14 +22,15 @@ interface Props {
   day: string
   onChangeDay: (day: string) => void
   onBack: () => void
+  onAddAbsence: () => void
 }
 
-export function DayEditor({ data, settings, now, day, onChangeDay, onBack }: Props) {
+export function DayEditor({ data, settings, now, day, onChangeDay, onBack, onAddAbsence }: Props) {
   const blocks = data.blocks.filter((b) => b.day === day).sort((a, b) => a.start - b.start)
   const summary = createCalculator(data.blocks, data.days, settings, now).day(day)
   const dailyMs = settings.dailyMin * MIN
   const deviation = summary.creditedMs - dailyMs
-  const isToday = day === dayKey(now)
+  const worked = summary.creditedMs > 0
 
   function changeStart(b: Block, hhmm: string) {
     if (!hhmm || b.id == null) return
@@ -49,10 +51,9 @@ export function DayEditor({ data, settings, now, day, onChangeDay, onBack }: Pro
   function add() {
     // Vorschlag: eine Stunde im Anschluss an den letzten Block, sonst ab 8:00 Uhr
     const last = blocks[blocks.length - 1]
-    const start = last?.end ?? timeOnDay(day, '08:00')
     const latest = timeOnDay(day, '23:59')
-    const s = Math.min(start, latest)
-    addBlock(day, s, Math.min(s + 60 * MIN, latest))
+    const start = Math.min(last?.end ?? timeOnDay(day, '08:00'), latest)
+    addBlock(day, start, Math.min(start + 60 * MIN, latest))
   }
 
   function remove(b: Block) {
@@ -61,41 +62,38 @@ export function DayEditor({ data, settings, now, day, onChangeDay, onBack }: Pro
 
   return (
     <main className="screen">
-      <header className="nav">
-        <button className="navbtn" onClick={onBack}>‹ Zurück</button>
-        <span className="status">{isToday ? 'Heute' : ''}</span>
-      </header>
+      <Header
+        left={<IconButton label="Schließen" onClick={onBack}>{Icon.close}</IconButton>}
+        title={
+          <label>
+            {titleFormat.format(timeOnDay(day, '12:00'))}
+            <input type="date" value={day} onChange={(e) => e.target.value && onChangeDay(e.target.value)} />
+          </label>
+        }
+        sub={day === dayKey(now) ? 'Heute' : day.slice(0, 4)}
+        right={
+          <>
+            <IconButton label="Vorheriger Tag" onClick={() => onChangeDay(addDays(day, -1))}>{Icon.prev}</IconButton>
+            <IconButton label="Nächster Tag" onClick={() => onChangeDay(addDays(day, 1))}>{Icon.next}</IconButton>
+          </>
+        }
+      />
 
-      <section className="daynav">
-        <button aria-label="Vorheriger Tag" onClick={() => onChangeDay(addDays(day, -1))}>‹</button>
-        <label className="daytitle">
-          {titleFormat.format(timeOnDay(day, '12:00'))}
-          <input type="date" value={day} onChange={(e) => e.target.value && onChangeDay(e.target.value)} />
-        </label>
-        <button aria-label="Nächster Tag" onClick={() => onChangeDay(addDays(day, 1))}>›</button>
-      </section>
+      <Stats
+        items={[
+          { label: 'Erfasst', value: formatHM(summary.blocksMs) },
+          { label: 'Gewertet', value: formatHM(summary.creditedMs) },
+          {
+            label: 'Abweichung',
+            value: worked ? formatSigned(deviation) : '–',
+            tone: worked ? tone(deviation) : 'muted',
+          },
+        ]}
+      />
 
-      <section className="stats three">
-        <div>
-          <div className="label">Erfasst</div>
-          <div className="mid">{formatHM(summary.blocksMs)}</div>
-        </div>
-        <div>
-          <div className="label">Gewertet</div>
-          <div className="mid">{formatHM(summary.creditedMs)}</div>
-        </div>
-        <div>
-          <div className="label">Abweichung</div>
-          <div className={`mid ${summary.creditedMs > 0 ? tone(deviation) : 'muted'}`}>
-            {summary.creditedMs > 0 ? formatSigned(deviation) : '–'}
-          </div>
-        </div>
-      </section>
-
-      <section className="blocks">
+      <section className="section">
         <div className="label">Blöcke</div>
-        {blocks.length === 0 && <p className="empty">Keine Blöcke an diesem Tag.</p>}
-        <ul>
+        <ul className="list">
           {blocks.map((b) => (
             <li key={b.id} className="row edit">
               <input
@@ -116,29 +114,29 @@ export function DayEditor({ data, settings, now, day, onChangeDay, onBack }: Pro
                 />
               )}
               <span className="dur">
-                {endsNextDay(b) && <span className="plus">+1 Tag · </span>}
+                {endsNextDay(b) && <small>+1 Tag · </small>}
                 {formatHM(blockMs(b, now))}
               </span>
-              <button className="del" aria-label="Block löschen" onClick={() => remove(b)}>×</button>
+              <button className="del" aria-label="Block löschen" onClick={() => remove(b)}>{Icon.close}</button>
             </li>
           ))}
         </ul>
-        {hasOverlap(blocks, now) && <p className="warn">Blöcke überschneiden sich. Die Zeit wird doppelt gezählt.</p>}
-        <button className="row link" onClick={add}>
-          <span>Block hinzufügen</span>
-          <span className="chev">+</span>
-        </button>
+        <LinkRow label="Block hinzufügen" onClick={add} icon={Icon.plus} />
+        <p className="info bad">
+          {hasOverlap(blocks, now) ? 'Blöcke überschneiden sich. Die Zeit wird doppelt gezählt.' : ''}
+        </p>
       </section>
 
-      <section className="blocks">
+      <section className="section">
         <div className="label">Pause</div>
-        <button className="row toggle" role="switch" aria-checked={summary.pause} onClick={() => togglePause(day)}>
-          <span>{settings.pauseMin} Min Pause abziehen</span>
-          <span className={summary.pause ? 'switch on' : 'switch'} />
-        </button>
+        <SwitchRow
+          label={`${settings.pauseMin} Min Pause abziehen`}
+          on={summary.pause}
+          onToggle={() => togglePause(day)}
+        />
       </section>
 
-      <section className="blocks">
+      <section className="section">
         <div className="label">Abwesenheit</div>
         <div className="segment">
           {ABSENCES.map((a) => (
@@ -152,9 +150,7 @@ export function DayEditor({ data, settings, now, day, onChangeDay, onBack }: Pro
             </button>
           ))}
         </div>
-        {summary.absence && (
-          <p className="empty">Senkt das Wochen-Soll um {formatHM(dailyMs)} Stunden.</p>
-        )}
+        <LinkRow label="Mehrere Tage eintragen" onClick={onAddAbsence} icon={Icon.plus} />
       </section>
     </main>
   )

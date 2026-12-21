@@ -1,6 +1,7 @@
 import { startTimer, stopTimer, togglePause } from '../db'
 import { computeOverview, formatSigned, MIN, type Settings } from '../logic/rules'
 import { blockMs, dayKey, formatClock, formatHM, formatHMS } from '../logic/time'
+import { Header, LinkRow, SwitchRow } from './parts'
 import type { Data } from './useData'
 
 const dateFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -27,21 +28,28 @@ export function Home({ data, settings, now, onEditDay }: Props) {
   const runningEarlier = running && running.day !== today ? running : null
   const progress = o.week.targetMs > 0 ? Math.min(1, o.week.creditedMs / o.week.targetMs) : 1
 
+  let clockLabel = 'Heute'
+  if (o.today.absence) clockLabel += ` · ${ABSENCE_LABEL[o.today.absence]}`
+  if (runningEarlier) {
+    clockLabel = `Läuft seit ${shortDate.format(runningEarlier.start)} ${formatClock(runningEarlier.start)} · ${formatHM(blockMs(runningEarlier, now))}`
+  }
+
   return (
     <main className="screen">
-      <header className="head">
-        <span className="date">{dateFormat.format(now)}</span>
-        <span className={running ? 'status on' : 'status'}>{running ? 'Läuft' : 'Gestoppt'}</span>
-      </header>
+      <Header
+        title={dateFormat.format(now)}
+        sub={running ? 'Timer läuft' : 'Timer gestoppt'}
+        subTone={running ? 'pos' : ''}
+      />
 
-      <section className="stats">
-        <div className="stat">
+      <section className="stats hero">
+        <div>
           <div className="label">Gesamtsaldo</div>
-          <div className={`big ${tone(o.totalBalanceMs)}`}>{formatSigned(o.totalBalanceMs)}</div>
+          <div className={`num ${tone(o.totalBalanceMs)}`}>{formatSigned(o.totalBalanceMs)}</div>
         </div>
-        <div className="stat right">
+        <div>
           <div className="label">Diese Woche</div>
-          <div className="big">
+          <div className="num">
             {formatHM(o.week.creditedMs)}
             <span className="of"> von {formatHM(o.week.targetMs)}</span>
           </div>
@@ -52,15 +60,8 @@ export function Home({ data, settings, now, onEditDay }: Props) {
       </section>
 
       <section className="clock">
-        <div className="label">Heute{o.today.absence ? ` · ${ABSENCE_LABEL[o.today.absence]}` : ''}</div>
+        <div className="label">{clockLabel}</div>
         <div className="time">{formatHMS(o.today.blocksMs)}</div>
-        {runningEarlier && (
-          <div className="hint">
-            Timer läuft seit {shortDate.format(runningEarlier.start)}, {formatClock(runningEarlier.start)} Uhr
-            {' · '}
-            {formatHM(blockMs(runningEarlier, now))}
-          </div>
-        )}
       </section>
 
       <button
@@ -70,35 +71,29 @@ export function Home({ data, settings, now, onEditDay }: Props) {
         {running ? 'Stopp' : 'Start'}
       </button>
 
-      <button className="row toggle" role="switch" aria-checked={o.today.pause} onClick={() => togglePause(today)}>
-        <span>{settings.pauseMin} Min Pause abziehen</span>
-        <span className={o.today.pause ? 'switch on' : 'switch'} />
-      </button>
+      <SwitchRow
+        label={`${settings.pauseMin} Min Pause abziehen`}
+        on={o.today.pause}
+        onToggle={() => togglePause(today)}
+      />
       <div className="row">
         <span>Gewertet heute</span>
         <span className="value">{formatHM(o.today.creditedMs)}</span>
       </div>
 
-      <section className="blocks">
+      <section className="section">
         <div className="label">Blöcke heute</div>
-        {todayBlocks.length === 0 ? (
-          <p className="empty">Noch keine Zeit erfasst.</p>
-        ) : (
-          <ul>
-            {todayBlocks.map((b) => (
-              <li key={b.id} className="row">
-                <span>
-                  {formatClock(b.start)} – {b.end === null ? 'läuft' : formatClock(b.end)}
-                </span>
-                <span className="dur">{formatHM(blockMs(b, now))}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <button className="row link" onClick={() => onEditDay(today)}>
-          <span>Tag bearbeiten</span>
-          <span className="chev">›</span>
-        </button>
+        <ul className="list">
+          {todayBlocks.map((b) => (
+            <li key={b.id} className="row">
+              <span>
+                {formatClock(b.start)} – {b.end === null ? 'läuft' : formatClock(b.end)}
+              </span>
+              <span className="side">{formatHM(blockMs(b, now))}</span>
+            </li>
+          ))}
+        </ul>
+        <LinkRow label="Tag bearbeiten" onClick={() => onEditDay(today)} />
       </section>
     </main>
   )
