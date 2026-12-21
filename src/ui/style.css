@@ -1,0 +1,133 @@
+:root {
+  --bg: #000;
+  --fg: #fff;
+  --muted: #8a8a8e;
+  --line: #1c1c1e;
+  --green: #30d158;
+  --red: #ff453a;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.screen {
+  min-height: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 24px);
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.status.on {
+  color: var(--green);
+}
+
+.label {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.clock {
+  margin-top: 56px;
+  text-align: center;
+}
+
+.time {
+  margin-top: 8px;
+  font-size: clamp(56px, 19vw, 92px);
+  font-weight: 200;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.hint {
+  margin-top: 16px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.action {
+  margin: 48px 0 40px;
+  height: 76px;
+  border-radius: 38px;
+  border: 0;
+  font: inherit;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: transform 0.08s ease, opacity 0.08s ease;
+}
+
+.action:active {
+  transform: scale(0.98);
+  opacity: 0.85;
+}
+
+.action.start {
+  background: var(--fg);
+  color: #000;
+}
+
+.action.stop {
+  background: transparent;
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1.5px var(--fg);
+}
+
+.blocks ul {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.blocks li {
+  display: flex;
+  justify-content: space-between;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.blocks .dur {
+  color: var(--muted);
+}
+
+.empty {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 15px;
+}
