@@ -1,13 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { dayKey, type Block } from './logic/time'
-
-/** Zusatzinfos zu einem Tag (ab Phase 2 und 3 genutzt) */
-export interface DayInfo {
-  day: string
-  /** Pause abziehen an/aus */
-  pause: boolean
-  absence: 'urlaub' | 'krank' | 'feiertag' | null
-}
+import { DEFAULTS, mondayOf, type DayInfo, type Settings } from './logic/rules'
 
 export interface Setting {
   key: string
@@ -62,4 +55,27 @@ export async function requestPersistentStorage(): Promise<void> {
   } catch {
     // nicht unterstützt – die App funktioniert trotzdem
   }
+}
+
+/** Pause für einen Tag an- oder ausschalten */
+export async function togglePause(day: string): Promise<void> {
+  await db.transaction('rw', db.days, async () => {
+    const cur = await db.days.get(day)
+    await db.days.put({ day, absence: cur?.absence ?? null, pause: !(cur?.pause ?? false) })
+  })
+}
+
+/** Einstellungen aus der Datenbank, fehlende Werte werden mit den Standardwerten ergänzt */
+export function toSettings(rows: Setting[], today: string): Settings {
+  const stored = Object.fromEntries(rows.map((r) => [r.key, r.value]))
+  return { ...DEFAULTS, startDay: mondayOf(today), ...stored } as Settings
+}
+
+/** Beim allerersten Start das Startdatum festhalten: Montag der aktuellen Woche */
+export async function ensureStartDay(): Promise<void> {
+  await db.transaction('rw', db.settings, async () => {
+    if (!(await db.settings.get('startDay'))) {
+      await db.settings.put({ key: 'startDay', value: mondayOf(dayKey(Date.now())) })
+    }
+  })
 }

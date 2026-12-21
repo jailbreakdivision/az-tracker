@@ -1,0 +1,161 @@
+// Fachliche Regeln: Viertelstunden-Rundung, Wochen-Soll, Wochensaldo, Gesamtsaldo.
+// Reine Rechenfunktionen, vollständig durch Tests abgesichert.
+
+import { blockMs, dayKey, type Block } from './time'
+
+export const MIN = 60000
+const QUARTER = 15 * MIN
+
+export interface DayInfo {
+  day: string
+  /** Pause abziehen an/aus */
+  pause: boolean
+  absence: 'urlaub' | 'krank' | 'feiertag' | null
+}
+
+export interface Settings {
+  /** Wochen-Soll in Minuten (Standard 32 Stunden) */
+  weeklyMin: number
+  /** Tagesrichtwert in Minuten (Standard 8 Stunden) */
+  dailyMin: number
+  /** Länge der Pause in Minuten */
+  pauseMin: number
+  /** Erster Tag, ab dem der Gesamtsaldo zählt ("JJJJ-MM-TT") */
+  startDay: string
+  /** Anfangssaldo in Minuten (kann negativ sein) */
+  initialMin: number
+}
+
+export const DEFAULTS: Omit<Settings, 'startDay'> = {
+  weeklyMin: 32 * 60,
+  dailyMin: 8 * 60,
+  pauseMin: 30,
+  initialMin: 0,
+}
+
+// ---------- Kalender ----------
+
+function parseDay(day: string): Date {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(y, m - 1, d, 12) // mittags, damit die Zeitumstellung nichts verschiebt
+}
+
+export function addDays(day: string, n: number): string {
+  const d = parseDay(day)
+  d.setDate(d.getDate() + n)
+  return dayKey(d)
+}
+
+/** Montag der Woche, in der der Tag liegt */
+export function mondayOf(day: string): string {
+  const d = parseDay(day)
+  return addDays(day, -((d.getDay() + 6) % 7))
+}
+
+/** Die sieben Tage einer Woche, beginnend am Montag */
+export function weekDays(monday: string): string[] {
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i))
+}
+
+// ---------- Tagesregeln ----------
+
+/** Ist-Zeit eines Tages: Summe der Blöcke, bei aktivierter Pause abzüglich der Pause. Nie negativ. */
+export function dayActualMs(blocksMs: number, pauseOn: boolean, pauseMs: number): number {
+  return Math.max(0, blocksMs - (pauseOn ? pauseMs : 0))
+}
+
+/**
+ * Viertelstunden-Regel: Die Abweichung vom Tagesrichtwert wird in
+ * 15-Minuten-Schritten Richtung null gerundet.
+ * Ein Tag ohne Arbeitszeit bleibt bei 0.
+ */
+export function creditedMs(actualMs: number, dailyMs: number): number {
+  if (actualMs <= 0) return 0
+  const deviation = actualMs - dailyMs
+  return dailyMs + Math.trunc(deviation / QUARTER) * QUARTER
+}
+
+// ---------- Wochenregeln ----------
+
+/** Wochen-Soll: jeder Abwesenheitstag senkt es um den Tagesrichtwert, höchstens bis 0 */
+export function weekTargetMs(weeklyMs: number, absenceDays: number, dailyMs: number): number {
+  return Math.max(0, weeklyMs - absenceDays * dailyMs)
+}
+
+export interface DaySummary {
+  day: string
+  blocksMs: number
+  actualMs: number
+  creditedMs: number
+  pause: boolean
+  absence: DayInfo['absence']
+}
+
+export interface WeekSummary {
+  monday: string
+  days: DaySummary[]
+  creditedMs: number
+  targetMs: number
+  balanceMs: number
+}
+
+export interface Overview {
+  today: DaySummary
+  week: WeekSummary
+  /** Anfangssaldo plus Salden aller abgeschlossenen Wochen seit dem Startdatum */
+  totalBalanceMs: number
+}
+
+/** Bereitet die Daten so auf, dass Tage und Wochen schnell berechnet werden können */
+export function createCalculator(blocks: Block[], days: DayInfo[], s: Settings, now: number) {
+  const dailyMs = s.dailyMin * MIN
+  const blocksByDay = new Map<string, number>()
+  for (const b of blocks) blocksByDay.set(b.day, (blocksByDay.get(b.day) ?? 0) + blockMs(b, now))
+  const infoByDay = new Map(days.map((d) => [d.day, d]))
+
+  function day(key: string): DaySummary {
+    const info = infoByDay.get(key)
+    const blocksMs = blocksByDay.get(key) ?? 0
+    const actualMs = dayActualMs(blocksMs, info?.pause ?? false, s.pauseMin * MIN)
+    return {
+      day: key,
+      blocksMs,
+      actualMs,
+      creditedMs: creditedMs(actualMs, dailyMs),
+      pause: info?.pause ?? false,
+      absence: info?.absence ?? null,
+    }
+  }
+
+  function week(monday: string): WeekSummary {
+    const ds = weekDays(monday).map(day)
+    const credited = ds.reduce((sum, d) => sum + d.creditedMs, 0)
+    const target = weekTargetMs(s.weeklyMin * MIN, ds.filter((d) => d.absence).length, dailyMs)
+    return { monday, days: ds, creditedMs: credited, targetMs: target, balanceMs: credited - target }
+  }
+
+  /** Gesamtsaldo: nur Wochen, deren Sonntag vor "heute" liegt. Die Woche des Startdatums zählt ganz. */
+  function totalBalanceMs(today: string): number {
+    let total = s.initialMin * MIN
+    for (let m = mondayOf(s.startDay); addDays(m, 6) < today; m = addDays(m, 7)) {
+      total += week(m).balanceMs
+    }
+    return total
+  }
+
+  return { day, week, totalBalanceMs }
+}
+
+export function computeOverview(blocks: Block[], days: DayInfo[], s: Settings, now: number): Overview {
+  const calc = createCalculator(blocks, days, s, now)
+  const today = dayKey(now)
+  return { today: calc.day(today), week: calc.week(mondayOf(today)), totalBalanceMs: calc.totalBalanceMs(today) }
+}
+
+/** Saldo mit Vorzeichen: "+1:15", "−0:30", "0:00" */
+export function formatSigned(ms: number): string {
+  const min = Math.trunc(Math.abs(ms) / MIN)
+  const text = `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`
+  if (min === 0) return text
+  return (ms > 0 ? '+' : '−') + text
+}
