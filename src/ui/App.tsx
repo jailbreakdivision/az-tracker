@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { AbsenceSheet } from './AbsenceSheet'
 import { Icon } from './parts'
 import { toSettings } from '../db'
 import { needsStopPrompt } from '../logic/edit'
@@ -30,8 +29,6 @@ export function App() {
   const [week, setWeek] = useState<string | null>(null) // null = aktuelle Woche
   const [month, setMonth] = useState<string | null>(null) // null = aktueller Monat
   const [editDay, setEditDay] = useState<string | null>(null)
-  // Fenster "Abwesenheit eintragen", vorbelegt mit diesem Tag
-  const [absenceFrom, setAbsenceFrom] = useState<string | null>(null)
   // Nachfrage für diesen Block wurde mit "läuft noch" beantwortet
   const [keepRunningId, setKeepRunningId] = useState<number | null>(null)
 
@@ -60,7 +57,6 @@ export function App() {
         day={editDay}
         onChangeDay={setEditDay}
         onBack={() => setEditDay(null)}
-        onAddAbsence={() => setAbsenceFrom(editDay)}
       />
     )
   } else if (tab === 'week') {
@@ -86,13 +82,12 @@ export function App() {
           setWeek(monday)
           setTab('week')
         }}
-        onAddAbsence={() => setAbsenceFrom(today)}
       />
     )
   } else if (tab === 'settings') {
-    screen = <SettingsView settings={settings} now={now} />
+    screen = <SettingsView data={data} settings={settings} now={now} />
   } else {
-    screen = <Home data={data} settings={settings} now={now} onEditDay={setEditDay} />
+    screen = <Home data={data} settings={settings} now={now} />
   }
 
   return (
@@ -114,7 +109,6 @@ export function App() {
           </button>
         ))}
       </nav>
-      {absenceFrom && <AbsenceSheet startDay={absenceFrom} onClose={() => setAbsenceFrom(null)} />}
       {askStop && running && (
         <StopPrompt
           block={running}

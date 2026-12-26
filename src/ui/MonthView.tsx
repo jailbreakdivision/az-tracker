@@ -11,7 +11,7 @@ import {
   type Settings,
 } from '../logic/rules'
 import { dayKey, formatHM } from '../logic/time'
-import { Header, Icon, IconButton, LinkRow } from './parts'
+import { Header, Icon, IconButton, SumRow } from './parts'
 import type { Data } from './useData'
 
 const monthName = new Intl.DateTimeFormat('de-DE', { month: 'long' })
@@ -25,59 +25,65 @@ interface Props {
   month: string
   onChangeMonth: (month: string) => void
   onOpenWeek: (monday: string) => void
-  onAddAbsence: () => void
 }
 
-export function MonthView({ data, settings, now, month, onChangeMonth, onOpenWeek, onAddAbsence }: Props) {
+export function MonthView({ data, settings, now, month, onChangeMonth, onOpenWeek }: Props) {
   const today = dayKey(now)
   const calc = createCalculator(data.blocks, data.days, settings, now)
+  const weeks = mondaysInMonth(month).map((monday) => {
+    const week = calc.week(monday)
+    const state = weekState(monday, today, settings.startDay)
+    return { ...week, state, tone: weekTone(week, state) }
+  })
+  // In die Rechnung gehen nur abgeschlossene Wochen ein, genau wie beim Gesamtsaldo
+  const done = weeks.filter((w) => w.state === 'done')
+  const total = done.reduce((n, w) => n + w.totalMs, 0)
+  const target = done.reduce((n, w) => n + w.targetMs, 0)
+  const balance = total - target
 
   return (
     <main className="screen">
       <Header
+        left={<IconButton label="Vorheriger Monat" onClick={() => onChangeMonth(addMonths(month, -1))}>{Icon.prev}</IconButton>}
         title={monthName.format(noon(`${month}-01`))}
         sub={month.slice(0, 4)}
-        right={
-          <>
-            <IconButton label="Vorheriger Monat" onClick={() => onChangeMonth(addMonths(month, -1))}>{Icon.prev}</IconButton>
-            <IconButton label="Nächster Monat" onClick={() => onChangeMonth(addMonths(month, 1))}>{Icon.next}</IconButton>
-          </>
-        }
+        right={<IconButton label="Nächster Monat" onClick={() => onChangeMonth(addMonths(month, 1))}>{Icon.next}</IconButton>}
       />
 
-      <div className="row cols head">
-        <span>Woche</span>
-        <span />
-        <span className="n">Summe</span>
-        <span className="n">Saldo</span>
-      </div>
-      <ul className="list">
-        {mondaysInMonth(month).map((monday) => {
-          const week = calc.week(monday)
-          const state = weekState(monday, today, settings.startDay)
-          const empty = state === 'future' || (state === 'before' && week.creditedMs === 0)
+      <ul className="list top">
+        {weeks.map((w) => {
+          const empty = w.state === 'future' || (w.state === 'before' && w.totalMs === 0)
           return (
-            <li key={monday}>
-              <button className={`row cols ${weekTone(week, state)}`} onClick={() => onOpenWeek(monday)}>
-                <span className={state === 'running' ? 'name today' : 'name'}>
-                  <b>KW {isoWeek(monday)}</b>{' '}
-                  <span>
-                    {dayMonth.format(noon(monday))}–{dayMonth.format(noon(addDays(monday, 6)))}
-                  </span>
+            <li key={w.monday}>
+              <button className="row entry" onClick={() => onOpenWeek(w.monday)}>
+                <span className={w.state === 'running' ? 'today' : ''}>
+                  Woche {isoWeek(w.monday)}
+                  <small>
+                    {dayMonth.format(noon(w.monday))} – {dayMonth.format(noon(addDays(w.monday, 6)))}
+                    {w.state === 'running' ? ' · läuft noch' : ''}
+                  </small>
                 </span>
-                <span className="tag">{state === 'running' ? 'läuft' : ''}</span>
-                <span className="n">{empty ? '–' : formatHM(week.creditedMs)}</span>
-                <span className="n">{empty ? '' : formatSigned(week.balanceMs)}</span>
+                <span className={`amount ${w.tone}`}>
+                  {empty ? '–' : formatHM(w.totalMs)}
+                  <small>{empty ? '' : formatSigned(w.balanceMs)}</small>
+                </span>
               </button>
             </li>
           )
         })}
       </ul>
 
-      <section className="section">
-        <div className="label">Abwesenheit</div>
-        <LinkRow label="Urlaub oder Krankheit eintragen" onClick={onAddAbsence} icon={Icon.plus} />
+      <section className="sums">
+        <SumRow label="Summe" value={formatHM(total)} />
+        <SumRow label={`Soll (${done.length} ${done.length === 1 ? 'Woche' : 'Wochen'})`} value={`− ${formatHM(target)}`} />
+        <SumRow
+          result
+          label="Saldo"
+          value={formatSigned(balance)}
+          tone={balance > 0 ? 'pos' : balance < 0 ? 'neg' : ''}
+        />
       </section>
+      <p className="info">Gerechnet werden nur abgeschlossene Wochen.</p>
     </main>
   )
 }

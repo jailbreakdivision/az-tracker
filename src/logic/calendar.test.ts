@@ -14,7 +14,7 @@ import {
 import type { Block } from './time'
 
 const H = 60 * MIN
-const settings: Settings = { weeklyMin: 32 * 60, dailyMin: 8 * 60, pauseMin: 30, startDay: '2026-12-07', initialMin: 0 }
+const settings: Settings = { weeklyMin: 32 * 60, dailyMin: 8 * 60, startDay: '2026-12-07', initialMin: 0 }
 
 function work(day: string, durationMs: number): Block {
   const [y, m, d] = day.split('-').map(Number)
@@ -79,8 +79,8 @@ describe('Farben', () => {
     work('2026-12-17', 9 * H),
   ]
   const days: DayInfo[] = [
-    { day: '2026-12-17', pause: false, absence: 'feiertag' },
-    { day: '2026-12-18', pause: false, absence: 'urlaub' },
+    { day: '2026-12-17', pauseMin: 0, absence: 'feiertag' },
+    { day: '2026-12-18', pauseMin: 0, absence: 'urlaub' },
   ]
   const calc = createCalculator(blocks, days, settings, Date.now())
   const daily = 8 * H
@@ -95,9 +95,9 @@ describe('Farben', () => {
   })
 
   it('Wochen (Regel 12)', () => {
-    // 9 + 8 + 5 + 9 = 31, Soll 32 − 16 = 16 → +15
+    // 9 + 8 + 5 + 9 = 31, plus 8 Gutschrift am Donnerstag, minus 32 → +7
     const w = calc.week('2026-12-14')
-    expect(w.balanceMs).toBe(15 * H)
+    expect(w.balanceMs).toBe(7 * H)
     expect(weekTone(w, 'done')).toBe('pos')
     expect(weekTone(w, 'running')).toBe('neutral')
     expect(weekTone(w, 'future')).toBe('neutral')

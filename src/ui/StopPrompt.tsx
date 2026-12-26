@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { deleteBlock, updateBlock } from '../db'
 import { fromLocalInput, toLocalInput } from '../logic/edit'
 import { formatClock, formatHM, type Block } from '../logic/time'
+import { Sheet } from './parts'
 
 const dateFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -28,9 +29,7 @@ export function StopPrompt({ block, now, suggestedMs, onKeepRunning }: Props) {
   }
 
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="stop-title">
-      <div className="sheet">
-        <h2 id="stop-title">Timer nicht gestoppt?</h2>
+    <Sheet title="Timer nicht gestoppt?">
         <p>
           Der Timer läuft seit {dateFormat.format(block.start)}, {formatClock(block.start)} Uhr.
           Wann hast du aufgehört?
@@ -52,7 +51,6 @@ export function StopPrompt({ block, now, suggestedMs, onKeepRunning }: Props) {
         <button className="action start" disabled={!valid} onClick={save}>Endzeit speichern</button>
         <button className="plain" onClick={onKeepRunning}>Timer läuft noch</button>
         <button className="plain danger" onClick={remove}>Block löschen</button>
-      </div>
-    </div>
+    </Sheet>
   )
 }

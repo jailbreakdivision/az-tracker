@@ -1,6 +1,7 @@
 // Fachliche Regeln: Viertelstunden-Rundung, Wochen-Soll, Wochensaldo, Gesamtsaldo.
 // Reine Rechenfunktionen, vollständig durch Tests abgesichert.
 
+import { holidayName } from './holidays'
 import { blockMs, dayKey, type Block } from './time'
 
 export const MIN = 60000
@@ -8,8 +9,8 @@ const QUARTER = 15 * MIN
 
 export interface DayInfo {
   day: string
-  /** Pause abziehen an/aus */
-  pause: boolean
+  /** Pause in Minuten, die von diesem Tag abgezogen wird (0 = keine) */
+  pauseMin: number
   absence: 'urlaub' | 'krank' | 'feiertag' | null
 }
 
@@ -18,8 +19,6 @@ export interface Settings {
   weeklyMin: number
   /** Tagesrichtwert in Minuten (Standard 8 Stunden) */
   dailyMin: number
-  /** Länge der Pause in Minuten */
-  pauseMin: number
   /** Erster Tag, ab dem der Gesamtsaldo zählt ("JJJJ-MM-TT") */
   startDay: string
   /** Anfangssaldo in Minuten (kann negativ sein) */
@@ -29,7 +28,6 @@ export interface Settings {
 export const DEFAULTS: Omit<Settings, 'startDay'> = {
   weeklyMin: 32 * 60,
   dailyMin: 8 * 60,
-  pauseMin: 30,
   initialMin: 0,
 }
 
@@ -59,9 +57,15 @@ export function weekDays(monday: string): string[] {
 
 // ---------- Tagesregeln ----------
 
-/** Ist-Zeit eines Tages: Summe der Blöcke, bei aktivierter Pause abzüglich der Pause. Nie negativ. */
-export function dayActualMs(blocksMs: number, pauseOn: boolean, pauseMs: number): number {
-  return Math.max(0, blocksMs - (pauseOn ? pauseMs : 0))
+/** Ist-Zeit eines Tages: Summe der Blöcke abzüglich der Pause. Nie negativ. */
+export function dayActualMs(blocksMs: number, pauseMs: number): number {
+  return Math.max(0, blocksMs - pauseMs)
+}
+
+/** Reguläre Arbeitstage sind Montag bis Donnerstag */
+export function isWorkday(day: string): boolean {
+  const weekday = parseDay(day).getDay()
+  return weekday >= 1 && weekday <= 4
 }
 
 /**
@@ -77,24 +81,27 @@ export function creditedMs(actualMs: number, dailyMs: number): number {
 
 // ---------- Wochenregeln ----------
 
-/** Wochen-Soll: jeder Abwesenheitstag senkt es um den Tagesrichtwert, höchstens bis 0 */
-export function weekTargetMs(weeklyMs: number, absenceDays: number, dailyMs: number): number {
-  return Math.max(0, weeklyMs - absenceDays * dailyMs)
-}
-
 export interface DaySummary {
   day: string
+  /** Erfasste Zeit aller Blöcke */
   blocksMs: number
-  actualMs: number
-  creditedMs: number
-  pause: boolean
+  pauseMin: number
+  /** Gearbeitete Zeit nach Pause und Viertelstunden-Regel */
+  workedMs: number
+  /** Gutschrift für Feiertag, Urlaub oder Krankheit */
+  creditMs: number
+  /** Was der Tag zur Wochensumme beiträgt: gearbeitet plus Gutschrift */
+  totalMs: number
   absence: DayInfo['absence']
+  /** Name des gesetzlichen Feiertags, oder null */
+  holiday: string | null
 }
 
 export interface WeekSummary {
   monday: string
   days: DaySummary[]
-  creditedMs: number
+  totalMs: number
+  creditMs: number
   targetMs: number
   balanceMs: number
 }
@@ -109,29 +116,42 @@ export interface Overview {
 /** Bereitet die Daten so auf, dass Tage und Wochen schnell berechnet werden können */
 export function createCalculator(blocks: Block[], days: DayInfo[], s: Settings, now: number) {
   const dailyMs = s.dailyMin * MIN
+  const weeklyMs = s.weeklyMin * MIN
   const blocksByDay = new Map<string, number>()
   for (const b of blocks) blocksByDay.set(b.day, (blocksByDay.get(b.day) ?? 0) + blockMs(b, now))
   const infoByDay = new Map(days.map((d) => [d.day, d]))
 
-  function day(key: string): DaySummary {
-    const info = infoByDay.get(key)
-    const blocksMs = blocksByDay.get(key) ?? 0
-    const actualMs = dayActualMs(blocksMs, info?.pause ?? false, s.pauseMin * MIN)
+  /**
+   * Das Wochen-Soll bleibt immer gleich. Feiertage, Urlaub und Krankheit zählen von
+   * Montag bis Donnerstag wie ein gearbeiteter Tag, zusammen höchstens bis zum Wochen-Soll.
+   */
+  function week(monday: string): WeekSummary {
+    let creditLeft = weeklyMs
+    const ds = weekDays(monday).map((key): DaySummary => {
+      const info = infoByDay.get(key)
+      const holiday = holidayName(key)
+      const absence = info?.absence ?? null
+      const pauseMin = info?.pauseMin ?? 0
+      const blocksMs = blocksByDay.get(key) ?? 0
+      const workedMs = creditedMs(dayActualMs(blocksMs, pauseMin * MIN), dailyMs)
+      const creditMs = (holiday || absence) && isWorkday(key) ? Math.min(dailyMs, creditLeft) : 0
+      creditLeft -= creditMs
+      return { day: key, blocksMs, pauseMin, workedMs, creditMs, totalMs: workedMs + creditMs, absence, holiday }
+    })
+    const sum = (f: (d: DaySummary) => number) => ds.reduce((n, d) => n + f(d), 0)
+    const totalMs = sum((d) => d.totalMs)
     return {
-      day: key,
-      blocksMs,
-      actualMs,
-      creditedMs: creditedMs(actualMs, dailyMs),
-      pause: info?.pause ?? false,
-      absence: info?.absence ?? null,
+      monday,
+      days: ds,
+      totalMs,
+      creditMs: sum((d) => d.creditMs),
+      targetMs: weeklyMs,
+      balanceMs: totalMs - weeklyMs,
     }
   }
 
-  function week(monday: string): WeekSummary {
-    const ds = weekDays(monday).map(day)
-    const credited = ds.reduce((sum, d) => sum + d.creditedMs, 0)
-    const target = weekTargetMs(s.weeklyMin * MIN, ds.filter((d) => d.absence).length, dailyMs)
-    return { monday, days: ds, creditedMs: credited, targetMs: target, balanceMs: credited - target }
+  function day(key: string): DaySummary {
+    return week(mondayOf(key)).days.find((d) => d.day === key)!
   }
 
   /** Gesamtsaldo: nur Wochen, deren Sonntag vor "heute" liegt. Die Woche des Startdatums zählt ganz. */
@@ -205,9 +225,9 @@ export function weekState(monday: string, today: string, startDay: string): Week
 
 /** Farbe eines Tages (Regel 11): über Richtwert grün, darunter rot, genau weiß, sonst neutral */
 export function dayTone(d: DaySummary, dailyMs: number): 'pos' | 'neg' | 'even' | 'neutral' {
-  if (d.absence || d.creditedMs <= 0) return 'neutral'
-  if (d.creditedMs > dailyMs) return 'pos'
-  if (d.creditedMs < dailyMs) return 'neg'
+  if (d.absence || d.holiday || d.workedMs <= 0) return 'neutral'
+  if (d.workedMs > dailyMs) return 'pos'
+  if (d.workedMs < dailyMs) return 'neg'
   return 'even'
 }
 
@@ -219,16 +239,43 @@ export function weekTone(w: WeekSummary, state: WeekState): 'pos' | 'neg' | 'eve
   return 'even'
 }
 
-/**
- * Alle Tage eines Zeitraums (beide Enden eingeschlossen).
- * Auf Wunsch ohne Samstage und Sonntage. Leer, wenn das Ende vor dem Anfang liegt.
- */
-export function rangeDays(from: string, to: string, skipWeekend: boolean): string[] {
+// ---------- Abwesenheiten ----------
+
+const ABSENCE_LABEL = { urlaub: 'Urlaub', krank: 'Krank', feiertag: 'Feiertag' } as const
+
+/** Bezeichnung für einen freien Tag. Ein gesetzlicher Feiertag geht vor. */
+export function absenceLabel(d: Pick<DaySummary, 'absence' | 'holiday'>): string | null {
+  if (d.holiday) return 'Feiertag'
+  return d.absence ? ABSENCE_LABEL[d.absence] : null
+}
+
+/** Alle Tage eines Zeitraums, beide Enden eingeschlossen. Leer, wenn das Ende vor dem Anfang liegt. */
+export function rangeDays(from: string, to: string): string[] {
   const result: string[] = []
-  for (let d = from, i = 0; d <= to && i < 3660; d = addDays(d, 1), i++) {
-    const weekday = parseDay(d).getDay()
-    if (skipWeekend && (weekday === 0 || weekday === 6)) continue
-    result.push(d)
-  }
+  for (let d = from, i = 0; d <= to && i < 3660; d = addDays(d, 1), i++) result.push(d)
   return result
+}
+
+/** Wie viele Tage eines Zeitraums wirklich angerechnet werden: Mo–Do ohne Feiertage */
+export function countWorkdays(days: string[]): number {
+  return days.filter((d) => isWorkday(d) && !holidayName(d)).length
+}
+
+export interface AbsenceRange {
+  type: NonNullable<DayInfo['absence']>
+  days: string[]
+}
+
+/** Fasst eingetragene Tage zu Zeiträumen zusammen (Wochenenden dazwischen trennen nicht), neueste zuerst */
+export function groupAbsences(days: DayInfo[]): AbsenceRange[] {
+  const result: AbsenceRange[] = []
+  for (const d of [...days].sort((a, b) => a.day.localeCompare(b.day))) {
+    if (!d.absence) continue
+    const last = result[result.length - 1]
+    let next = last && addDays(last.days[last.days.length - 1], 1)
+    while (next && next < d.day && [0, 6].includes(parseDay(next).getDay())) next = addDays(next, 1)
+    if (last && last.type === d.absence && next === d.day) last.days.push(d.day)
+    else result.push({ type: d.absence, days: [d.day] })
+  }
+  return result.reverse()
 }

@@ -1,41 +1,61 @@
-import { useEffect, useRef, useState } from 'react'
-import { exportBackup, importBackup, isStoragePersistent, requestPersistentStorage, setSetting } from '../db'
-import { backupFileName, parseBackup, parseDuration } from '../logic/backup'
-import { formatSigned, MIN, type Settings } from '../logic/rules'
+import { useEffect, useState } from 'react'
+import { setAbsenceRange, setSetting } from '../db'
+import { timeOnDay } from '../logic/edit'
+import { holidayName } from '../logic/holidays'
+import { parseDuration } from '../logic/input'
+import { addDays, countWorkdays, formatSigned, groupAbsences, MIN, type AbsenceRange, type Settings } from '../logic/rules'
 import { dayKey, formatHM } from '../logic/time'
-import { Header, LinkRow } from './parts'
+import { AbsenceSheet } from './AbsenceSheet'
+import { Header, Icon, LinkRow } from './parts'
+import { ResetSheet } from './ResetSheet'
+import type { Data } from './useData'
 
 declare const __BUILD__: string
 
 const buildFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' })
+const dateFormat = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric' })
+const showDate = (day: string) => dateFormat.format(timeOnDay(day, '12:00'))
+
+const TYPE_LABEL = { urlaub: 'Urlaub', krank: 'Krank', feiertag: 'Feiertag' } as const
+
+function rangeText({ days }: AbsenceRange): string {
+  const first = showDate(days[0])
+  const last = showDate(days[days.length - 1])
+  const n = countWorkdays(days)
+  return `${first === last ? first : `${first} – ${last}`} · ${n} ${n === 1 ? 'Arbeitstag' : 'Arbeitstage'}`
+}
+
+/** Der nächste gesetzliche Feiertag ab heute */
+function nextHoliday(today: string): string {
+  let day = today
+  while (!holidayName(day)) day = addDays(day, 1)
+  return `${holidayName(day)}, ${showDate(day)}`
+}
 
 /** Textfeld, das erst beim Verlassen speichert und ungültige Eingaben rot markiert */
 function Field(props: {
   label: string
-  hint?: string
+  hint: string
   value: string
   parse: (text: string) => number | null
   onSave: (value: number) => void
-  inputMode?: 'text' | 'numeric'
 }) {
   const [text, setText] = useState(props.value)
   const [focused, setFocused] = useState(false)
   useEffect(() => {
     if (!focused) setText(props.value)
   }, [props.value, focused])
-  const bad = props.parse(text) === null
 
   return (
     <label className="row">
       <span>
         {props.label}
-        {props.hint && <small>{props.hint}</small>}
+        <small>{props.hint}</small>
       </span>
       <input
         type="text"
-        inputMode={props.inputMode ?? 'text'}
         autoComplete="off"
-        className={bad ? 'bad' : ''}
+        className={props.parse(text) === null ? 'bad' : ''}
         value={text}
         onFocus={(e) => {
           setFocused(true)
@@ -57,132 +77,77 @@ function Field(props: {
 }
 
 interface Props {
+  data: Data
   settings: Settings
   now: number
 }
 
-export function SettingsView({ settings, now }: Props) {
-  const fileInput = useRef<HTMLInputElement>(null)
-  const [message, setMessage] = useState<{ text: string; bad?: boolean } | null>(null)
-  const [persistent, setPersistent] = useState<boolean | null>(null)
+export function SettingsView({ data, settings, now }: Props) {
+  const [sheet, setSheet] = useState<'absence' | 'reset' | null>(null)
+  const today = dayKey(now)
 
-  useEffect(() => {
-    requestPersistentStorage().then(isStoragePersistent).then(setPersistent)
-  }, [])
-
-  async function doExport() {
-    setMessage(null)
-    try {
-      const backup = await exportBackup()
-      const name = backupFileName(dayKey(now))
-      const json = JSON.stringify(backup, null, 2)
-      const file = new File([json], name, { type: 'application/json' })
-      // Auf dem iPhone: Teilen-Menü, dort "In Dateien sichern"
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file] })
-      } else {
-        const url = URL.createObjectURL(file)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = name
-        a.click()
-        setTimeout(() => URL.revokeObjectURL(url), 10000)
-      }
-      setMessage({ text: `Backup erstellt: ${backup.blocks.length} Blöcke, ${backup.days.length} Tage.` })
-    } catch (e) {
-      // Abbrechen im Teilen-Menü ist kein Fehler
-      if ((e as Error).name !== 'AbortError') setMessage({ text: 'Export fehlgeschlagen.', bad: true })
-    }
-  }
-
-  async function doImport(file: File | undefined) {
-    if (!file) return
-    setMessage(null)
-    try {
-      const backup = parseBackup(await file.text())
-      const ok = confirm(
-        `Backup mit ${backup.blocks.length} Blöcken und ${backup.days.length} Tagen einspielen?\n\n` +
-          'Alle aktuellen Daten in der App werden dadurch ersetzt.',
-      )
-      if (!ok) return
-      await importBackup(backup)
-      setMessage({ text: 'Backup eingespielt.' })
-    } catch (e) {
-      setMessage({ text: (e as Error).message || 'Import fehlgeschlagen.', bad: true })
-    } finally {
-      if (fileInput.current) fileInput.current.value = ''
-    }
+  function remove(range: AbsenceRange) {
+    if (confirm(`${TYPE_LABEL[range.type]} löschen?\n${rangeText(range)}`)) setAbsenceRange(range.days, null)
   }
 
   return (
-    <main className="screen">
-      <Header title="Einstellungen" />
+    <>
+      <main className="screen">
+        <Header title="Einstellungen" />
 
-      <section className="section first">
-        <div className="label">Arbeitszeit</div>
-        <Field
-          label="Wochenstunden"
-          hint="Soll pro Woche, gilt für alle Wochen"
-          value={formatHM(settings.weeklyMin * MIN)}
-          parse={(t) => {
-            const v = parseDuration(t)
-            return v !== null && v <= 168 * 60 ? v : null
-          }}
-          onSave={(v) => setSetting('weeklyMin', v)}
-        />
-        <Field
-          label="Pausenlänge"
-          hint="in Minuten"
-          inputMode="numeric"
-          value={String(settings.pauseMin)}
-          parse={(t) => (/^\d{1,3}$/.test(t.trim()) && Number(t) <= 240 ? Number(t) : null)}
-          onSave={(v) => setSetting('pauseMin', v)}
-        />
-      </section>
-
-      <section className="section">
-        <div className="label">Gesamtsaldo</div>
-        <label className="row">
-          <span>
-            Startdatum
-            <small>Ab dieser Woche wird gezählt</small>
-          </span>
-          <input
-            type="date"
-            value={settings.startDay}
-            onChange={(e) => e.target.value && setSetting('startDay', e.target.value)}
+        <section className="section first">
+          <div className="label">Arbeitszeit</div>
+          <Field
+            label="Wochenstunden"
+            hint="Soll pro Woche"
+            value={formatHM(settings.weeklyMin * MIN)}
+            parse={(t) => {
+              const v = parseDuration(t)
+              return v !== null && v <= 168 * 60 ? v : null
+            }}
+            onSave={(v) => setSetting('weeklyMin', v)}
           />
-        </label>
-        <Field
-          label="Anfangssaldo"
-          hint="z. B. 12:30 oder -4:15"
-          value={formatSigned(settings.initialMin * MIN)}
-          parse={(t) => parseDuration(t, true)}
-          onSave={(v) => setSetting('initialMin', v)}
-        />
-      </section>
+          <Field
+            label="Anfangssaldo"
+            hint="z. B. 12:30 oder -4:15"
+            value={formatSigned(settings.initialMin * MIN)}
+            parse={(t) => parseDuration(t, true)}
+            onSave={(v) => setSetting('initialMin', v)}
+          />
+        </section>
 
-      <section className="section">
-        <div className="label">Backup</div>
-        <LinkRow label="Backup exportieren" onClick={doExport} />
-        <LinkRow label="Backup importieren" onClick={() => fileInput.current?.click()} />
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          onChange={(e) => doImport(e.target.files?.[0])}
-        />
-        <div className="row">
-          <span>Dauerhafter Speicher</span>
-          <span className="side">
-            {persistent === null ? 'unbekannt' : persistent ? 'zugesichert' : 'nicht zugesichert'}
-          </span>
-        </div>
-        <p className={message?.bad ? 'info bad' : 'info good'}>{message?.text ?? ''}</p>
-      </section>
+        <section className="section">
+          <div className="label">Urlaub und Krankheit</div>
+          <LinkRow label="Zeitraum eintragen" onClick={() => setSheet('absence')} icon={Icon.plus} />
+          <ul className="list">
+            {groupAbsences(data.days).map((range) => (
+              <li key={range.days[0]} className="row">
+                <span>
+                  {TYPE_LABEL[range.type]}
+                  <small>{rangeText(range)}</small>
+                </span>
+                <button className="del" aria-label="Eintrag löschen" onClick={() => remove(range)}>{Icon.close}</button>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-      <p className="build">Version vom {buildFormat.format(new Date(__BUILD__))}</p>
-    </main>
+        <section className="section">
+          <div className="label">Feiertage</div>
+          <div className="row">
+            <span>
+              Nordrhein-Westfalen
+              <small>Nächster: {nextHoliday(today)}</small>
+            </span>
+            <span className="side">automatisch</span>
+          </div>
+        </section>
+
+        <button className="secondary danger" onClick={() => setSheet('reset')}>Tracking zurücksetzen</button>
+        <p className="build">Version vom {buildFormat.format(new Date(__BUILD__))}</p>
+      </main>
+      {sheet === 'absence' && <AbsenceSheet startDay={today} onClose={() => setSheet(null)} />}
+      {sheet === 'reset' && <ResetSheet today={today} onClose={() => setSheet(null)} />}
+    </>
   )
 }

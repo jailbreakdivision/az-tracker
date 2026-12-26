@@ -1,6 +1,5 @@
 import Dexie, { type Table } from 'dexie'
 import { dayKey, type Block } from './logic/time'
-import { createBackup, type Backup } from './logic/backup'
 import { DEFAULTS, mondayOf, type DayInfo, type Settings } from './logic/rules'
 
 export interface Setting {
@@ -20,6 +19,18 @@ class AzDatabase extends Dexie {
       days: 'day',
       settings: 'key',
     })
+    // Version 2: Pause wird pro Tag in Minuten gespeichert statt als an/aus
+    this.version(2)
+      .stores({})
+      .upgrade(async (tx) => {
+        const old = await tx.table('settings').get('pauseMin')
+        const length = typeof old?.value === 'number' ? old.value : 30
+        await tx.table('days').toCollection().modify((d) => {
+          d.pauseMin = d.pause ? length : 0
+          delete d.pause
+        })
+        await tx.table('settings').delete('pauseMin')
+      })
   }
 }
 
@@ -58,11 +69,11 @@ export async function requestPersistentStorage(): Promise<void> {
   }
 }
 
-/** Pause für einen Tag an- oder ausschalten */
-export async function togglePause(day: string): Promise<void> {
+/** Pause für einen Tag in Minuten setzen (0 = keine) */
+export async function setPause(day: string, pauseMin: number): Promise<void> {
   await db.transaction('rw', db.days, async () => {
     const cur = await db.days.get(day)
-    await db.days.put({ day, absence: cur?.absence ?? null, pause: !(cur?.pause ?? false) })
+    await db.days.put({ day, absence: cur?.absence ?? null, pauseMin })
   })
 }
 
@@ -94,51 +105,25 @@ export async function deleteBlock(id: number): Promise<void> {
   await db.blocks.delete(id)
 }
 
-/** Tag als Urlaub, Krank oder Feiertag markieren (null = keine Abwesenheit) */
-export async function setAbsence(day: string, absence: DayInfo['absence']): Promise<void> {
-  await db.transaction('rw', db.days, async () => {
-    const cur = await db.days.get(day)
-    await db.days.put({ day, pause: cur?.pause ?? false, absence })
-  })
-}
-
 export async function setSetting(key: keyof Settings, value: number | string): Promise<void> {
   await db.settings.put({ key, value })
-}
-
-/** Alle Daten als Backup */
-export async function exportBackup(): Promise<Backup> {
-  const [blocks, days, settings] = await Promise.all([
-    db.blocks.toArray(),
-    db.days.toArray(),
-    db.settings.toArray(),
-  ])
-  return createBackup(blocks, days, settings, Date.now())
-}
-
-/** Ersetzt alle Daten durch den Inhalt eines (bereits geprüften) Backups */
-export async function importBackup(backup: Backup): Promise<void> {
-  await db.transaction('rw', db.blocks, db.days, db.settings, async () => {
-    await Promise.all([db.blocks.clear(), db.days.clear(), db.settings.clear()])
-    await db.blocks.bulkAdd(backup.blocks)
-    await db.days.bulkAdd(backup.days)
-    await db.settings.bulkAdd(backup.settings)
-  })
-}
-
-/** Hat der Browser zugesichert, die Daten nicht von sich aus zu löschen? */
-export async function isStoragePersistent(): Promise<boolean | null> {
-  try {
-    return navigator.storage?.persisted ? await navigator.storage.persisted() : null
-  } catch {
-    return null
-  }
 }
 
 /** Mehrere Tage auf einmal als Abwesenheit markieren (oder mit null die Markierung entfernen) */
 export async function setAbsenceRange(days: string[], absence: DayInfo['absence']): Promise<void> {
   await db.transaction('rw', db.days, async () => {
     const existing = await db.days.bulkGet(days)
-    await db.days.bulkPut(days.map((day, i) => ({ day, pause: existing[i]?.pause ?? false, absence })))
+    await db.days.bulkPut(days.map((day, i) => ({ day, pauseMin: existing[i]?.pauseMin ?? 0, absence })))
+  })
+}
+
+/**
+ * Tracking komplett zurücksetzen: alle Zeiten, Pausen, Abwesenheiten und der Anfangssaldo werden gelöscht.
+ * Die Wochenstunden bleiben. Gezählt wird ab der Woche, die am angegebenen Montag beginnt.
+ */
+export async function resetTracking(startMonday: string): Promise<void> {
+  await db.transaction('rw', db.blocks, db.days, db.settings, async () => {
+    await Promise.all([db.blocks.clear(), db.days.clear(), db.settings.delete('initialMin')])
+    await db.settings.put({ key: 'startDay', value: startMonday })
   })
 }

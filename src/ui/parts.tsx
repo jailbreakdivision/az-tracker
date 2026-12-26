@@ -48,17 +48,55 @@ export function Header(props: { left?: ReactNode; right?: ReactNode; title: Reac
   )
 }
 
-/** Drei Kennzahlen nebeneinander */
-export function Stats(props: { items: { label: string; value: string; tone?: string }[] }) {
+/** Auswahl aus wenigen Möglichkeiten nebeneinander */
+export function Segment<T extends string | number | null>(props: {
+  options: { value: T; label: string }[]
+  value: T
+  onChange: (value: T) => void
+}) {
   return (
-    <section className="stats">
-      {props.items.map((it) => (
-        <div key={it.label}>
-          <div className="label">{it.label}</div>
-          <div className={`num ${it.tone ?? ''}`}>{it.value}</div>
-        </div>
+    <div className="segment">
+      {props.options.map((o) => (
+        <button
+          key={o.label}
+          className={props.value === o.value ? 'on' : ''}
+          aria-pressed={props.value === o.value}
+          onClick={() => props.onChange(o.value)}
+        >
+          {o.label}
+        </button>
       ))}
-    </section>
+    </div>
+  )
+}
+
+export const PAUSE_OPTIONS = [
+  { value: 0, label: 'Keine' },
+  { value: 15, label: '15' },
+  { value: 30, label: '30' },
+  { value: 45, label: '45' },
+  { value: 60, label: '60' },
+]
+
+/** Fenster, das von unten hereinkommt */
+export function Sheet(props: { title: string; children: ReactNode }) {
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label={props.title}>
+      <div className="sheet">
+        <h2>{props.title}</h2>
+        {props.children}
+      </div>
+    </div>
+  )
+}
+
+/** Zeile einer Rechnung */
+export function SumRow(props: { label: string; value: string; tone?: string; result?: boolean }) {
+  return (
+    <div className={props.result ? 'sum result' : 'sum'}>
+      <span>{props.label}</span>
+      <span className={props.tone ?? ''}>{props.value}</span>
+    </div>
   )
 }
 
@@ -68,16 +106,6 @@ export function LinkRow(props: { label: string; onClick: () => void; icon?: Reac
     <button className="row link" onClick={props.onClick}>
       <span>{props.label}</span>
       <span className="row-icon">{props.icon ?? Icon.next}</span>
-    </button>
-  )
-}
-
-/** Schalter-Zeile */
-export function SwitchRow(props: { label: string; on: boolean; onToggle: () => void }) {
-  return (
-    <button className="row" role="switch" aria-checked={props.on} onClick={props.onToggle}>
-      <span>{props.label}</span>
-      <span className={props.on ? 'switch on' : 'switch'} />
     </button>
   )
 }
