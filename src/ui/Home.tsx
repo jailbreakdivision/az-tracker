@@ -8,7 +8,7 @@ const dateFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'num
 const shortDate = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })
 
 /** Farbe für einen Saldo: Plus grün, Minus rot, null weiß */
-const tone = (ms: number) => (ms >= MIN ? 'pos' : ms <= -MIN ? 'neg' : '')
+export const tone = (ms: number) => (ms >= MIN ? 'pos' : ms <= -MIN ? 'neg' : '')
 
 interface Props {
   data: Data

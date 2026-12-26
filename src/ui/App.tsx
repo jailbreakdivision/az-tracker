@@ -12,13 +12,15 @@ import { StopPrompt } from './StopPrompt'
 import { useData } from './useData'
 import { useNow } from './useNow'
 import { WeekView } from './WeekView'
+import { YearView } from './YearView'
 
-type Tab = 'home' | 'week' | 'month' | 'settings'
+type Tab = 'home' | 'week' | 'month' | 'year' | 'settings'
 
 const TABS = [
   { id: 'home', label: 'Heute', icon: Icon.clock },
   { id: 'week', label: 'Woche', icon: Icon.week },
   { id: 'month', label: 'Monat', icon: Icon.month },
+  { id: 'year', label: 'Jahr', icon: Icon.year },
   { id: 'settings', label: 'Einstellungen', icon: Icon.settings },
 ] as const
 
@@ -28,6 +30,7 @@ export function App() {
   const [tab, setTab] = useState<Tab>('home')
   const [week, setWeek] = useState<string | null>(null) // null = aktuelle Woche
   const [month, setMonth] = useState<string | null>(null) // null = aktueller Monat
+  const [year, setYear] = useState<number | null>(null) // null = aktuelles Jahr
   const [editDay, setEditDay] = useState<string | null>(null)
   // Nachfrage für diesen Block wurde mit "läuft noch" beantwortet
   const [keepRunningId, setKeepRunningId] = useState<number | null>(null)
@@ -40,9 +43,10 @@ export function App() {
   const askStop = needsStopPrompt(running, now) && running!.id !== keepRunningId
 
   function selectTab(next: Tab) {
-    // Erneutes Antippen eines Reiters springt zurück zur aktuellen Woche bzw. zum aktuellen Monat
+    // Erneutes Antippen eines Reiters springt zurück zur aktuellen Woche, zum aktuellen Monat oder Jahr
     if (next === 'week' && (tab === 'week' || tab === 'home') && !editDay) setWeek(null)
     if (next === 'month' && tab === 'month' && !editDay) setMonth(null)
+    if (next === 'year' && tab === 'year' && !editDay) setYear(null)
     setEditDay(null)
     setTab(next)
   }
@@ -81,6 +85,20 @@ export function App() {
         onOpenWeek={(monday) => {
           setWeek(monday)
           setTab('week')
+        }}
+      />
+    )
+  } else if (tab === 'year') {
+    screen = (
+      <YearView
+        data={data}
+        settings={settings}
+        now={now}
+        year={year ?? Number(today.slice(0, 4))}
+        onChangeYear={setYear}
+        onOpenMonth={(m) => {
+          setMonth(m)
+          setTab('month')
         }}
       />
     )

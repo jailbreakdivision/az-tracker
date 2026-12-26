@@ -21,7 +21,7 @@ export function ResetSheet({ today, onClose }: { today: string; onClose: () => v
   return (
     <Sheet title="Tracking zurücksetzen?">
       <p>
-        Alle Arbeitszeiten, Pausen, Urlaube, Krankheitstage und der Anfangssaldo werden gelöscht. Das lässt sich nicht
+        Alle Arbeitszeiten, Urlaube, Krankheitstage und der Anfangssaldo werden gelöscht. Das lässt sich nicht
         rückgängig machen.
       </p>
       <div className="field-label">Neu zählen ab</div>

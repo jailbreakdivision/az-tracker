@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { countWorkdays, groupAbsences, rangeDays, type DayInfo } from './rules'
 
-const info = (day: string, absence: DayInfo['absence']): DayInfo => ({ day, pauseMin: 0, absence })
+const info = (day: string, absence: DayInfo['absence']): DayInfo => ({ day, absence })
 
 describe('Zeitraum für Abwesenheiten', () => {
   it('ein einzelner Tag', () => {

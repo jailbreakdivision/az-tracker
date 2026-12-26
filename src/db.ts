@@ -19,16 +19,16 @@ class AzDatabase extends Dexie {
       days: 'day',
       settings: 'key',
     })
-    // Version 2: Pause wird pro Tag in Minuten gespeichert statt als an/aus
-    this.version(2)
+    // Version 2 und 3: Pausen gibt es nicht mehr, alte Angaben dazu werden entfernt
+    this.version(2).stores({})
+    this.version(3)
       .stores({})
       .upgrade(async (tx) => {
-        const old = await tx.table('settings').get('pauseMin')
-        const length = typeof old?.value === 'number' ? old.value : 30
         await tx.table('days').toCollection().modify((d) => {
-          d.pauseMin = d.pause ? length : 0
           delete d.pause
+          delete d.pauseMin
         })
+        await tx.table('days').filter((d) => !d.absence).delete()
         await tx.table('settings').delete('pauseMin')
       })
   }
@@ -69,14 +69,6 @@ export async function requestPersistentStorage(): Promise<void> {
   }
 }
 
-/** Pause für einen Tag in Minuten setzen (0 = keine) */
-export async function setPause(day: string, pauseMin: number): Promise<void> {
-  await db.transaction('rw', db.days, async () => {
-    const cur = await db.days.get(day)
-    await db.days.put({ day, absence: cur?.absence ?? null, pauseMin })
-  })
-}
-
 /** Einstellungen aus der Datenbank, fehlende Werte werden mit den Standardwerten ergänzt */
 export function toSettings(rows: Setting[], today: string): Settings {
   const stored = Object.fromEntries(rows.map((r) => [r.key, r.value]))
@@ -109,16 +101,14 @@ export async function setSetting(key: keyof Settings, value: number | string): P
   await db.settings.put({ key, value })
 }
 
-/** Mehrere Tage auf einmal als Abwesenheit markieren (oder mit null die Markierung entfernen) */
+/** Tage als Abwesenheit markieren, mit null wird die Markierung entfernt */
 export async function setAbsenceRange(days: string[], absence: DayInfo['absence']): Promise<void> {
-  await db.transaction('rw', db.days, async () => {
-    const existing = await db.days.bulkGet(days)
-    await db.days.bulkPut(days.map((day, i) => ({ day, pauseMin: existing[i]?.pauseMin ?? 0, absence })))
-  })
+  if (absence) await db.days.bulkPut(days.map((day) => ({ day, absence })))
+  else await db.days.bulkDelete(days)
 }
 
 /**
- * Tracking komplett zurücksetzen: alle Zeiten, Pausen, Abwesenheiten und der Anfangssaldo werden gelöscht.
+ * Tracking komplett zurücksetzen: alle Zeiten, Abwesenheiten und der Anfangssaldo werden gelöscht.
  * Die Wochenstunden bleiben. Gezählt wird ab der Woche, die am angegebenen Montag beginnt.
  */
 export async function resetTracking(startMonday: string): Promise<void> {

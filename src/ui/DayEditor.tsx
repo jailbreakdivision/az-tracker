@@ -1,17 +1,11 @@
-import { addBlock, deleteBlock, setAbsenceRange, setPause, updateBlock } from '../db'
+import { addBlock, deleteBlock, updateBlock } from '../db'
 import { endsNextDay, hasOverlap, resolveEnd, timeOnDay } from '../logic/edit'
-import { absenceLabel, addDays, createCalculator, MIN, type DayInfo, type Settings } from '../logic/rules'
-import { blockMs, dayKey, formatClock, formatHM, type Block } from '../logic/time'
-import { Header, Icon, IconButton, LinkRow, PAUSE_OPTIONS, Segment, SumRow } from './parts'
+import { absenceLabel, addDays, createCalculator, MIN, type Settings } from '../logic/rules'
+import { blockMs, formatClock, formatHM, type Block } from '../logic/time'
+import { Header, Icon, IconButton, LinkRow, SumRow } from './parts'
 import type { Data } from './useData'
 
-const titleFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
-
-const ABSENCES: { value: DayInfo['absence']; label: string }[] = [
-  { value: null, label: 'Keine' },
-  { value: 'urlaub', label: 'Urlaub' },
-  { value: 'krank', label: 'Krank' },
-]
+const titleFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'long' })
 
 interface Props {
   data: Data
@@ -64,7 +58,6 @@ export function DayEditor({ data, settings, now, day, onChangeDay, onBack }: Pro
             <input type="date" value={day} onChange={(e) => e.target.value && onChangeDay(e.target.value)} />
           </label>
         }
-        sub={summary.holiday ?? (day === dayKey(now) ? 'Heute' : day.slice(0, 4))}
         right={
           <>
             <IconButton label="Vorheriger Tag" onClick={() => onChangeDay(addDays(day, -1))}>{Icon.prev}</IconButton>
@@ -109,21 +102,10 @@ export function DayEditor({ data, settings, now, day, onChangeDay, onBack }: Pro
         </p>
       </section>
 
-      <section className="section">
-        <div className="label">Pause in Minuten</div>
-        <Segment options={PAUSE_OPTIONS} value={summary.pauseMin} onChange={(v) => setPause(day, v)} />
-      </section>
-
-      <section className="section">
-        <div className="label">Abwesenheit</div>
-        <Segment options={ABSENCES} value={summary.absence} onChange={(v) => setAbsenceRange([day], v)} />
-      </section>
-
       <section className="sums">
         <SumRow label="Erfasst" value={formatHM(summary.blocksMs)} />
-        <SumRow label="Pause" value={`− ${formatHM(summary.pauseMin * MIN)}`} />
         {(summary.holiday || summary.absence) && (
-          <SumRow label={absenceLabel(summary)!} value={`+ ${formatHM(summary.creditMs)}`} />
+          <SumRow label={summary.holiday ?? absenceLabel(summary)!} value={`+ ${formatHM(summary.creditMs)}`} />
         )}
         <SumRow result label="Gewertet" value={formatHM(summary.totalMs)} />
       </section>

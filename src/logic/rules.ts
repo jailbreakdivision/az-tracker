@@ -9,8 +9,6 @@ const QUARTER = 15 * MIN
 
 export interface DayInfo {
   day: string
-  /** Pause in Minuten, die von diesem Tag abgezogen wird (0 = keine) */
-  pauseMin: number
   absence: 'urlaub' | 'krank' | 'feiertag' | null
 }
 
@@ -57,11 +55,6 @@ export function weekDays(monday: string): string[] {
 
 // ---------- Tagesregeln ----------
 
-/** Ist-Zeit eines Tages: Summe der Blöcke abzüglich der Pause. Nie negativ. */
-export function dayActualMs(blocksMs: number, pauseMs: number): number {
-  return Math.max(0, blocksMs - pauseMs)
-}
-
 /** Reguläre Arbeitstage sind Montag bis Donnerstag */
 export function isWorkday(day: string): boolean {
   const weekday = parseDay(day).getDay()
@@ -85,8 +78,7 @@ export interface DaySummary {
   day: string
   /** Erfasste Zeit aller Blöcke */
   blocksMs: number
-  pauseMin: number
-  /** Gearbeitete Zeit nach Pause und Viertelstunden-Regel */
+  /** Gearbeitete Zeit nach der Viertelstunden-Regel */
   workedMs: number
   /** Gutschrift für Feiertag, Urlaub oder Krankheit */
   creditMs: number
@@ -131,12 +123,11 @@ export function createCalculator(blocks: Block[], days: DayInfo[], s: Settings, 
       const info = infoByDay.get(key)
       const holiday = holidayName(key)
       const absence = info?.absence ?? null
-      const pauseMin = info?.pauseMin ?? 0
       const blocksMs = blocksByDay.get(key) ?? 0
-      const workedMs = creditedMs(dayActualMs(blocksMs, pauseMin * MIN), dailyMs)
+      const workedMs = creditedMs(blocksMs, dailyMs)
       const creditMs = (holiday || absence) && isWorkday(key) ? Math.min(dailyMs, creditLeft) : 0
       creditLeft -= creditMs
-      return { day: key, blocksMs, pauseMin, workedMs, creditMs, totalMs: workedMs + creditMs, absence, holiday }
+      return { day: key, blocksMs, workedMs, creditMs, totalMs: workedMs + creditMs, absence, holiday }
     })
     const sum = (f: (d: DaySummary) => number) => ds.reduce((n, d) => n + f(d), 0)
     const totalMs = sum((d) => d.totalMs)
@@ -237,6 +228,38 @@ export function weekTone(w: WeekSummary, state: WeekState): 'pos' | 'neg' | 'eve
   if (w.balanceMs > 0) return 'pos'
   if (w.balanceMs < 0) return 'neg'
   return 'even'
+}
+
+export interface MonthWeek extends WeekSummary {
+  state: WeekState
+}
+
+export interface MonthSummary {
+  month: string
+  weeks: MonthWeek[]
+  /** Anzahl abgeschlossener Wochen. Nur sie gehen in Summe, Soll und Saldo ein. */
+  doneWeeks: number
+  totalMs: number
+  targetMs: number
+  balanceMs: number
+}
+
+type Calculator = ReturnType<typeof createCalculator>
+
+/** Ein Monat besteht aus den Wochen, deren Montag in ihm liegt */
+export function monthSummary(calc: Calculator, month: string, today: string, startDay: string): MonthSummary {
+  const weeks = mondaysInMonth(month).map((m) => ({ ...calc.week(m), state: weekState(m, today, startDay) }))
+  const done = weeks.filter((w) => w.state === 'done')
+  const totalMs = done.reduce((n, w) => n + w.totalMs, 0)
+  const targetMs = done.reduce((n, w) => n + w.targetMs, 0)
+  return { month, weeks, doneWeeks: done.length, totalMs, targetMs, balanceMs: totalMs - targetMs }
+}
+
+/** Die zwölf Monate eines Jahres */
+export function yearSummary(calc: Calculator, year: number, today: string, startDay: string): MonthSummary[] {
+  return Array.from({ length: 12 }, (_, i) =>
+    monthSummary(calc, `${year}-${String(i + 1).padStart(2, '0')}`, today, startDay),
+  )
 }
 
 // ---------- Abwesenheiten ----------

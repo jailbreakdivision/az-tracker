@@ -6,12 +6,13 @@ import {
   isoWeek,
   MIN,
   mondaysInMonth,
+  yearSummary,
   weekState,
   weekTone,
   type DayInfo,
   type Settings,
 } from './rules'
-import type { Block } from './time'
+import { dayKey, type Block } from './time'
 
 const H = 60 * MIN
 const settings: Settings = { weeklyMin: 32 * 60, dailyMin: 8 * 60, startDay: '2026-12-07', initialMin: 0 }
@@ -79,8 +80,8 @@ describe('Farben', () => {
     work('2026-12-17', 9 * H),
   ]
   const days: DayInfo[] = [
-    { day: '2026-12-17', pauseMin: 0, absence: 'feiertag' },
-    { day: '2026-12-18', pauseMin: 0, absence: 'urlaub' },
+    { day: '2026-12-17', absence: 'feiertag' },
+    { day: '2026-12-18', absence: 'urlaub' },
   ]
   const calc = createCalculator(blocks, days, settings, Date.now())
   const daily = 8 * H
@@ -110,5 +111,34 @@ describe('Farben', () => {
       Date.now(),
     )
     expect(weekTone(even.week('2026-12-07'), 'done')).toBe('even')
+  })
+})
+
+describe('Jahresübersicht', () => {
+  const weekOf = (monday: number, month: number, hours: number) =>
+    [0, 1, 2, 3].map((i) => {
+      const d = new Date(2027, month - 1, monday + i, 8)
+      return { day: dayKey(d), start: d.getTime(), end: d.getTime() + hours * H }
+    })
+  // Erste zwei Januarwochen 2027 je 4 × 9 h (+4), zweite Februarwoche 4 × 7 h (−4), übrige leer
+  const blocks = [...weekOf(4, 1, 9), ...weekOf(11, 1, 9), ...weekOf(1, 2, 7)]
+  const s: Settings = { ...settings, startDay: '2027-01-04' }
+  const run = (today: string) => {
+    const calc = createCalculator(blocks, [], s, new Date(`${today}T12:00:00`).getTime())
+    return { calc, year: yearSummary(calc, 2027, today, s.startDay) }
+  }
+
+  it('zählt nur abgeschlossene Wochen', () => {
+    const { year } = run('2027-01-18')
+    expect(year).toHaveLength(12)
+    expect(year[0]).toMatchObject({ month: '2027-01', doneWeeks: 2, totalMs: 72 * H, targetMs: 64 * H, balanceMs: 8 * H })
+    expect(year[1].doneWeeks).toBe(0)
+    expect(year[1].balanceMs).toBe(0)
+  })
+  it('Monate zusammen ergeben den Gesamtsaldo', () => {
+    const { calc, year } = run('2027-03-10')
+    expect(year[0].balanceMs).toBe(8 * H - 64 * H) // zwei leere Wochen im Januar
+    expect(year[1].balanceMs).toBe(-4 * H - 96 * H)
+    expect(year.reduce((n, m) => n + m.balanceMs, 0)).toBe(calc.totalBalanceMs('2027-03-10'))
   })
 })

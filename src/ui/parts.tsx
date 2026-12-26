@@ -17,6 +17,9 @@ export const Icon = {
       <path strokeWidth="2.2" d="M8 13.6h.01M12 13.6h.01M16 13.6h.01M8 17h.01M12 17h.01M16 17h.01" />
     </svg>
   ),
+  year: (
+    <svg {...svg}><path d="M4 20.5h16M6.5 16.5v-5M12 16.5v-12M17.5 16.5v-8" /></svg>
+  ),
   settings: (
     <svg {...svg}><path d="M4 7.5h9M19 7.5h1M4 16.5h1M11 16.5h9" /><circle cx="16" cy="7.5" r="2.5" /><circle cx="8" cy="16.5" r="2.5" /></svg>
   ),
@@ -35,14 +38,11 @@ export function IconButton(props: { label: string; onClick: () => void; children
 }
 
 /** Kopfzeile: auf jeder Seite gleich hoch, Titel immer mittig */
-export function Header(props: { left?: ReactNode; right?: ReactNode; title: ReactNode; sub?: ReactNode; subTone?: string }) {
+export function Header(props: { left?: ReactNode; right?: ReactNode; title: ReactNode }) {
   return (
     <header className="header">
       <div className="h-side">{props.left}</div>
-      <div className="h-title">
-        <div className="h-main">{props.title}</div>
-        <div className={`h-sub ${props.subTone ?? ''}`}>{props.sub ?? '\u00a0'}</div>
-      </div>
+      <div className="h-title">{props.title}</div>
       <div className="h-side end">{props.right}</div>
     </header>
   )
@@ -69,14 +69,6 @@ export function Segment<T extends string | number | null>(props: {
     </div>
   )
 }
-
-export const PAUSE_OPTIONS = [
-  { value: 0, label: 'Keine' },
-  { value: 15, label: '15' },
-  { value: 30, label: '30' },
-  { value: 45, label: '45' },
-  { value: 60, label: '60' },
-]
 
 /** Fenster, das von unten hereinkommt */
 export function Sheet(props: { title: string; children: ReactNode }) {

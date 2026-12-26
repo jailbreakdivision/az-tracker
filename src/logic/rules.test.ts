@@ -3,7 +3,6 @@ import {
   addDays,
   computeOverview,
   creditedMs,
-  dayActualMs,
   formatSigned,
   mondayOf,
   weekDays,
@@ -69,24 +68,10 @@ describe('Viertelstunden-Regel (Regel 5)', () => {
   })
 })
 
-describe('Pause (Regel 4)', () => {
-  it('zieht die gewählte Pause ab', () => {
-    expect(dayActualMs(hm(8, 45), 0)).toBe(hm(8, 45))
-    expect(dayActualMs(hm(8, 45), 30 * MIN)).toBe(hm(8, 15))
-  })
-  it('wird nie negativ', () => {
-    expect(dayActualMs(hm(0, 20), 30 * MIN)).toBe(0)
-  })
-  it('Pause wird vor der Rundung abgezogen', () => {
-    // 8:40 gearbeitet, 30 Min Pause → 8:10 → gewertet 8:00
-    expect(creditedMs(dayActualMs(hm(8, 40), 30 * MIN), DAILY)).toBe(hm(8, 0))
-  })
-})
-
 describe('Feiertag, Urlaub und Krankheit zählen als gearbeitet', () => {
   const week = (monday: string, days: DayInfo[] = [], blocks: Block[] = [], s = settings) =>
     createCalculator(blocks, days, s, noon('2027-12-31')).week(monday)
-  const off = (day: string): DayInfo => ({ day, pauseMin: 0, absence: 'urlaub' })
+  const off = (day: string): DayInfo => ({ day, absence: 'urlaub' })
 
   it('Arbeitstage sind Montag bis Donnerstag', () => {
     expect(weekDays('2026-12-21').map(isWorkday)).toEqual([true, true, true, true, false, false, false])
@@ -207,19 +192,12 @@ describe('Wochensaldo und Gesamtsaldo (Regeln 6 und 8)', () => {
 
   it('Urlaub am Mittwoch zählt 8 Stunden, krank am Freitag nichts', () => {
     const days: DayInfo[] = [
-      { day: '2026-12-16', pauseMin: 0, absence: 'urlaub' },
-      { day: '2026-12-18', pauseMin: 0, absence: 'krank' },
+      { day: '2026-12-16', absence: 'urlaub' },
+      { day: '2026-12-18', absence: 'krank' },
     ]
     // Woche 2: 30:15 + 8:00 − 32:00 = +6:15
     const o = computeOverview(blocks, days, settings, now)
     expect(o.totalBalanceMs).toBe(hm(6, 15))
-  })
-
-  it('Pause wird pro Tag abgezogen', () => {
-    const days: DayInfo[] = [{ day: '2026-12-14', pauseMin: 30, absence: null }]
-    // Montag Woche 2: 9:00 − 0:30 = 8:30 statt 9:00 → Saldo −2:15
-    const o = computeOverview(blocks, days, settings, now)
-    expect(o.totalBalanceMs).toBe(-hm(2, 15))
   })
 
   it('laufender Timer zählt live mit', () => {
